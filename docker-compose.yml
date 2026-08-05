@@ -9,7 +9,8 @@ services:
   frontend:
     build: ./frontend
     ports:
-      - "52345:80"
+      - "52345:8080"
+      - "5233:8080"
     depends_on:
       - backend
     networks:
