@@ -1,0 +1,20 @@
+version: '3.8'
+services:
+  backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/abidangit/mena-cloud-backend:latest}
+    ports:
+      - "3001:3001"
+    environment:
+      - NODE_ENV=production
+      - PORT=3001
+
+  frontend:
+    image: ${FRONTEND_IMAGE:-ghcr.io/abidangit/mena-cloud-frontend:latest}
+    ports:
+      - "80:80"
+    depends_on:
+      - backend
+
+networks:
+  default:
+    driver: bridge
