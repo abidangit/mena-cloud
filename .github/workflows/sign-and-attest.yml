@@ -1,0 +1,48 @@
+name: Sign images & create SLSA attestations
+
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+
+jobs:
+  sign-and-attest:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install cosign
+        run: |
+          curl -sL https://github.com/sigstore/cosign/releases/latest/download/cosign-linux-amd64 -o /usr/local/bin/cosign
+          chmod +x /usr/local/bin/cosign
+
+      - name: Sign images (key from secret)
+        env:
+          COSIGN_PRIVATE_KEY_B64: ${{ secrets.COSIGN_PRIVATE_KEY_B64 }}
+        run: |
+          set -e
+          if [ -n "$COSIGN_PRIVATE_KEY_B64" ]; then
+            echo "$COSIGN_PRIVATE_KEY_B64" | base64 -d > cosign.key
+            chmod 600 cosign.key
+            cosign sign --key cosign.key ghcr.io/${{ github.repository_owner }}/mena-cloud-backend:latest
+            cosign sign --key cosign.key ghcr.io/${{ github.repository_owner }}/mena-cloud-frontend:latest
+          else
+            echo "No COSIGN_PRIVATE_KEY_B64 secret found; skipping key-based signing. Consider using keyless signing with OIDC." 
+          fi
+
+      - name: Create SLSA attestations (example)
+        env:
+          COSIGN_PRIVATE_KEY_B64: ${{ secrets.COSIGN_PRIVATE_KEY_B64 }}
+        run: |
+          if [ -n "$COSIGN_PRIVATE_KEY_B64" ]; then
+            echo '{"predicateType":"https://slsa.dev/provenance/v0.2"}' > predicate.json
+            cosign attest --predicate predicate.json --key cosign.key ghcr.io/${{ github.repository_owner }}/mena-cloud-backend:latest
+            cosign attest --predicate predicate.json --key cosign.key ghcr.io/${{ github.repository_owner }}/mena-cloud-frontend:latest
+          else
+            echo "Skipping attestations (no key)." 
+          fi
