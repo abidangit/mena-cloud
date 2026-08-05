@@ -47,3 +47,15 @@ jobs:
           tags: |
             ghcr.io/${{ github.repository_owner }}/mena-cloud-frontend:latest
             ghcr.io/${{ github.repository_owner }}/mena-cloud-frontend:${{ github.sha }}
+
+      - name: Scan backend image (remote)
+        run: |
+          echo "Installing trivy"
+          curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+          echo "Scanning backend image"
+          trivy image --skip-update ghcr.io/${{ github.repository_owner }}/mena-cloud-backend:${{ github.sha }} || true
+
+      - name: Scan frontend image (remote)
+        run: |
+          echo "Scanning frontend image"
+          trivy image --skip-update ghcr.io/${{ github.repository_owner }}/mena-cloud-frontend:${{ github.sha }} || true
