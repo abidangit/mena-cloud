@@ -1,0 +1,84 @@
+name: E2E tests (Kind)
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [ main ]
+
+jobs:
+  e2e-kind:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Install kind
+        run: |
+          curl -Lo ./kind https://kind.sigs.k8s.io/dl/v0.20.0/kind-linux-amd64
+          chmod +x ./kind
+          sudo mv ./kind /usr/local/bin/kind
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'latest'
+
+      - name: Install Helm
+        run: |
+          curl -fsSL https://get.helm.sh/helm-v3.12.0-linux-amd64.tar.gz -o helm.tar.gz
+          tar -zxvf helm.tar.gz
+          sudo mv linux-amd64/helm /usr/local/bin/helm
+
+      - name: Create kind cluster
+        run: |
+          kind create cluster --name mena-test --wait 120s
+
+      - name: Build backend image and load into kind
+        run: |
+          docker build -t mena-cloud-backend:local ./backend
+          kind load docker-image mena-cloud-backend:local --name mena-test
+
+      - name: Build frontend image and load into kind
+        run: |
+          docker build -t mena-cloud-frontend:local ./frontend
+          kind load docker-image mena-cloud-frontend:local --name mena-test
+
+      - name: Deploy cert-manager (optional)
+        run: |
+          helm repo add jetstack https://charts.jetstack.io || true
+          helm repo update
+          helm upgrade --install cert-manager jetstack/cert-manager --namespace cert-manager --create-namespace --set installCRDs=true
+
+      - name: Deploy SealedSecrets
+        run: |
+          helm repo add sealed-secrets https://bitnami-labs.github.io/sealed-secrets || true
+          helm repo update
+          helm upgrade --install sealed-secrets sealed-secrets/sealed-secrets --namespace kube-system
+
+      - name: Deploy monitoring stack
+        run: |
+          helm repo add prometheus-community https://prometheus-community.github.io/helm-charts || true
+          helm repo update
+          helm upgrade --install monitoring prometheus-community/kube-prometheus-stack -n monitoring --create-namespace || true
+
+      - name: Deploy Mena Cloud chart to kind
+        run: |
+          helm dependency update ./charts/mena-cloud || true
+          helm upgrade --install mena-cloud ./charts/mena-cloud -n default --create-namespace \
+            --set backend.image.repository=mena-cloud-backend --set backend.image.tag=local \
+            --set frontend.image.repository=mena-cloud-frontend --set frontend.image.tag=local
+
+      - name: Run smoke tests
+        run: |
+          chmod +x ./tests/smoke.sh
+          ./tests/smoke.sh
+
+      - name: Tear down kind cluster
+        if: always()
+        run: |
+          kind delete cluster --name mena-test
