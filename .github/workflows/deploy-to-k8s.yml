@@ -1,0 +1,47 @@
+name: Deploy to Kubernetes (Helm)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch: {}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v3
+        with:
+          version: 'latest'
+
+      - name: Install Helm
+        run: |
+          curl -fsSL https://get.helm.sh/helm-v3.12.0-linux-amd64.tar.gz -o helm.tar.gz
+          tar -zxvf helm.tar.gz
+          sudo mv linux-amd64/helm /usr/local/bin/helm
+
+      - name: Configure kubeconfig (from secret)
+        if: secrets.K8S_KUBECONFIG_BASE64 != ''
+        run: |
+          echo "Decoding kubeconfig from secret"
+          echo "$K8S_KUBECONFIG_BASE64" | base64 -d > $GITHUB_WORKSPACE/kubeconfig
+          echo "KUBECONFIG=$GITHUB_WORKSPACE/kubeconfig" >> $GITHUB_ENV
+        env:
+          K8S_KUBECONFIG_BASE64: ${{ secrets.K8S_KUBECONFIG_BASE64 }}
+
+      - name: Helm upgrade/install
+        run: |
+          helm repo add stable https://charts.helm.sh/stable || true
+          helm dependency update ./charts/mena-cloud || true
+          helm upgrade --install mena-cloud ./charts/mena-cloud -n ${NAMESPACE:-default} --create-namespace \
+            --set backend.image.repository=${{ env.BACKEND_IMAGE_REPO }} --set backend.image.tag=${{ env.BACKEND_IMAGE_TAG }} \
+            --set frontend.image.repository=${{ env.FRONTEND_IMAGE_REPO }} --set frontend.image.tag=${{ env.FRONTEND_IMAGE_TAG }}
+        env:
+          BACKEND_IMAGE_REPO: ${{ secrets.BACKEND_IMAGE_REPO || 'ghcr.io/abidangit/mena-cloud-backend' }}
+          BACKEND_IMAGE_TAG: ${{ secrets.BACKEND_IMAGE_TAG || 'latest' }}
+          FRONTEND_IMAGE_REPO: ${{ secrets.FRONTEND_IMAGE_REPO || 'ghcr.io/abidangit/mena-cloud-frontend' }}
+          FRONTEND_IMAGE_TAG: ${{ secrets.FRONTEND_IMAGE_TAG || 'latest' }}
