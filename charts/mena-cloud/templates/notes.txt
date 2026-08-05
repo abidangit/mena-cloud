@@ -1,0 +1,5 @@
+1. Get the application URL by running:
+   kubectl get svc {{ include "mena-cloud.fullname" . }}-frontend
+
+2. To upgrade the release:
+   helm upgrade --install mena-cloud ./charts/mena-cloud -n default --create-namespace

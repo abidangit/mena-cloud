@@ -1,0 +1,40 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mena-cloud.fullname" . }}-backend
+  labels:
+    app: {{ include "mena-cloud.fullname" . }}-backend
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "mena-cloud.fullname" . }}-backend
+  template:
+    metadata:
+      labels:
+        app: {{ include "mena-cloud.fullname" . }}-backend
+    spec:
+      containers:
+        - name: backend
+          image: "{{ .Values.backend.image.repository }}:{{ .Values.backend.image.tag }}"
+          ports:
+            - containerPort: {{ .Values.backend.port }}
+          resources:
+            requests:
+              cpu: "{{ .Values.backend.resources.requests.cpu }}"
+              memory: "{{ .Values.backend.resources.requests.memory }}"
+            limits:
+              cpu: "{{ .Values.backend.resources.limits.cpu }}"
+              memory: "{{ .Values.backend.resources.limits.memory }}"
+          livenessProbe:
+            httpGet:
+              path: "{{ .Values.backend.livenessProbe.path }}"
+              port: {{ .Values.backend.livenessProbe.port }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          readinessProbe:
+            httpGet:
+              path: "{{ .Values.backend.readinessProbe.path }}"
+              port: {{ .Values.backend.readinessProbe.port }}
+            initialDelaySeconds: 5
+            periodSeconds: 10
